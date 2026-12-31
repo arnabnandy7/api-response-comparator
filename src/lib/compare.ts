@@ -1,5 +1,6 @@
 import type { DiffEntry } from '@/src/types/diff';
 import { flatten } from './flatten';
+import { stringifyJson } from './json';
 
 export type ComparedEnvironments = {
   dev: boolean;
@@ -172,11 +173,12 @@ function isIgnoredPath(path: string, ignoreKeys: string[]): boolean {
 }
 
 function isEqual(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
+  return left === right || stringifyJson(left) === stringifyJson(right);
 }
 
 function getJsonType(value: unknown): string {
   if (value === null) return 'null';
   if (Array.isArray(value)) return 'array';
+  if (typeof value === 'bigint') return 'number';
   return typeof value;
 }

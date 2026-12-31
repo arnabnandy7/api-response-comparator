@@ -1,7 +1,40 @@
 import { describe, expect, it } from 'vitest';
 import { compareJson } from '@/src/lib/compare';
+import { parseResponseJson, stringifyJson } from '@/src/lib/json';
 
 describe('compareJson', () => {
+  it('treats large integers as numbers and distinguishes quoted IDs', () => {
+    const dev = parseResponseJson('{"id":-9223372036854775808}');
+    const qa = parseResponseJson('{"id":-9223372036854775807}');
+    const prod = parseResponseJson('{"id":"-9223372036854775808"}');
+
+    expect(compareJson(dev, qa, prod)).toEqual([
+      {
+        path: 'id',
+        type: 'CHANGED',
+        devValue: BigInt('-9223372036854775808'),
+        qaValue: BigInt('-9223372036854775807'),
+      },
+      {
+        path: 'id',
+        type: 'TYPE_CHANGE',
+        devValue: BigInt('-9223372036854775808'),
+        prodValue: '-9223372036854775808',
+      },
+    ]);
+  });
+
+  it('preserves nested large integers when comparing and exporting a changed array', () => {
+    const payload = '{"items":[{"id":18446744073709551615}]}';
+    const parsed = parseResponseJson(payload);
+    expect(compareJson(parsed, parseResponseJson(payload), parsed)).toEqual([]);
+    const empty = { items: [] };
+    expect(stringifyJson(compareJson(empty, parsed, empty))).toBe(
+      '[{"path":"items","type":"CHANGED","devValue":[],"qaValue":[{"id":18446744073709551615}]},' +
+      '{"path":"items[0].id","type":"ADDED","qaValue":18446744073709551615}]',
+    );
+  });
+
   it('returns added, removed, and changed entries across three environments', () => {
     const dev = {
       user: {
