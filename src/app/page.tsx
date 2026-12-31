@@ -412,6 +412,27 @@ export default function Home() {
     }
   };
 
+  const applyFetchedResponses = (
+    parsedDev: OptionalJsonSuccess,
+    parsedQa: OptionalJsonSuccess,
+    parsedProd: OptionalJsonSuccess,
+  ) => {
+    setDevJson(parsedDev.active ? stringifyJson(parsedDev.value, 2) : '');
+    setQaJson(parsedQa.active ? stringifyJson(parsedQa.value, 2) : '');
+    setProdJson(parsedProd.active ? stringifyJson(parsedProd.value, 2) : '');
+    setComparedDevJson(parsedDev.active ? parsedDev.value : undefined);
+    setComparedQaJson(parsedQa.active ? parsedQa.value : undefined);
+    setComparedProdJson(parsedProd.active ? parsedProd.value : undefined);
+    resetIgnoreRules();
+    setDiffs(
+      compareJson(parsedDev.value, parsedQa.value, parsedProd.value, [], {
+        dev: parsedDev.active,
+        qa: parsedQa.active,
+        prod: parsedProd.active,
+      }),
+    );
+  };
+
   const handleFetchAndCompare = async () => {
     const generation = ++requestGeneration.current;
     setError('');
@@ -429,20 +450,7 @@ export default function Home() {
       ]);
       if (generation !== requestGeneration.current) return;
 
-      setDevJson(parsedDev.active ? stringifyJson(parsedDev.value, 2) : '');
-      setQaJson(parsedQa.active ? stringifyJson(parsedQa.value, 2) : '');
-      setProdJson(parsedProd.active ? stringifyJson(parsedProd.value, 2) : '');
-      setComparedDevJson(parsedDev.active ? parsedDev.value : undefined);
-      setComparedQaJson(parsedQa.active ? parsedQa.value : undefined);
-      setComparedProdJson(parsedProd.active ? parsedProd.value : undefined);
-      resetIgnoreRules();
-      setDiffs(
-        compareJson(parsedDev.value, parsedQa.value, parsedProd.value, [], {
-          dev: parsedDev.active,
-          qa: parsedQa.active,
-          prod: parsedProd.active,
-        }),
-      );
+      applyFetchedResponses(parsedDev, parsedQa, parsedProd);
       showToast('Fetched and compared responses');
     } catch (err: unknown) {
       if (generation !== requestGeneration.current) return;
@@ -518,20 +526,7 @@ export default function Home() {
       ]);
       if (generation !== requestGeneration.current) return;
 
-      setDevJson(parsedDev.active ? stringifyJson(parsedDev.value, 2) : '');
-      setQaJson(parsedQa.active ? stringifyJson(parsedQa.value, 2) : '');
-      setProdJson(parsedProd.active ? stringifyJson(parsedProd.value, 2) : '');
-      setComparedDevJson(parsedDev.active ? parsedDev.value : undefined);
-      setComparedQaJson(parsedQa.active ? parsedQa.value : undefined);
-      setComparedProdJson(parsedProd.active ? parsedProd.value : undefined);
-      resetIgnoreRules();
-      setDiffs(
-        compareJson(parsedDev.value, parsedQa.value, parsedProd.value, [], {
-          dev: parsedDev.active,
-          qa: parsedQa.active,
-          prod: parsedProd.active,
-        }),
-      );
+      applyFetchedResponses(parsedDev, parsedQa, parsedProd);
       showToast('Imported cURL requests and compared responses');
     } catch (curlError: unknown) {
       if (generation !== requestGeneration.current) return;
