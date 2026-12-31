@@ -195,7 +195,7 @@ async function handleFileUpload(event) {
 
   try {
     const text = await file.text();
-    JSON.parse(text);
+    parseResponseJson(text);
     elements[input.dataset.target].value = text;
     persistDraft();
     clearSourceDerivedState();
@@ -308,7 +308,7 @@ function formatJsonInputs() {
     const input = elements[`${id}Json`].value.trim();
     if (!input) continue;
     try {
-      updates.push([`${id}Json`, JSON.stringify(JSON.parse(input), null, 2)]);
+      updates.push([`${id}Json`, stringifyJson(parseResponseJson(input), 2)]);
     } catch {
       showStatus(`${label} contains invalid JSON.`);
       return;
@@ -361,7 +361,7 @@ async function parseJsonResponse(response, label) {
     throw new Error(`${label} request failed: ${response.status} ${response.statusText}${text ? ` - ${text.slice(0, 240)}` : ''}`);
   }
   try {
-    return { active: true, value: JSON.parse(text) };
+    return { active: true, value: parseResponseJson(text) };
   } catch {
     throw new Error(`${label} did not return valid JSON.`);
   }
@@ -374,10 +374,26 @@ function validateExtensionUrl(url, label) {
   }
 }
 
+function parseResponseJson(text) {
+  return JSON.parse(text, (_key, value, context) => {
+    if (typeof value !== 'number' || Number.isSafeInteger(value)) return value;
+    const source = context?.source;
+    return source && /^-?\d+$/.test(source) ? BigInt(source) : value;
+  });
+}
+
+function stringifyJson(value, space) {
+  return JSON.stringify(
+    value,
+    (_key, item) => typeof item === 'bigint' ? JSON.rawJSON(item.toString()) : item,
+    space,
+  );
+}
+
 function parseOptionalJson(input, label) {
   if (!input.trim()) return { ok: true, active: false, value: undefined };
   try {
-    return { ok: true, active: true, value: JSON.parse(input) };
+    return { ok: true, active: true, value: parseResponseJson(input) };
   } catch {
     showStatus(`${label} contains invalid JSON.`);
     return { ok: false, active: false, value: undefined };
@@ -585,7 +601,7 @@ function getDiffType(baseline, target) {
   if (!baseline.found && !target.found) return undefined;
   if (!baseline.found) return 'ADDED';
   if (!target.found) return 'REMOVED';
-  if (JSON.stringify(baseline.value) === JSON.stringify(target.value)) return undefined;
+  if (baseline.value === target.value || stringifyJson(baseline.value) === stringifyJson(target.value)) return undefined;
   if (baseline.value === null || target.value === null) return 'CHANGED';
   return getJsonType(baseline.value) === getJsonType(target.value) ? 'CHANGED' : 'TYPE_CHANGE';
 }
@@ -626,6 +642,7 @@ function isIgnoredPath(path, ignoreFields) {
 function getJsonType(value) {
   if (value === null) return 'null';
   if (Array.isArray(value)) return 'array';
+  if (typeof value === 'bigint') return 'number';
   return typeof value;
 }
 
@@ -855,12 +872,12 @@ function countType(type) {
 }
 
 function copyDiffs() {
-  navigator.clipboard.writeText(JSON.stringify(state.diffs, null, 2));
+  navigator.clipboard.writeText(stringifyJson(state.diffs, 2));
   showStatus('Copied diff JSON.');
 }
 
 function downloadJson() {
-  downloadBlob(new Blob([JSON.stringify(state.diffs, null, 2)], { type: 'application/json' }), 'api-diff.json');
+  downloadBlob(new Blob([stringifyJson(state.diffs, 2)], { type: 'application/json' }), 'api-diff.json');
 }
 
 function downloadExcel() {
@@ -934,7 +951,7 @@ function clearStatus() {
 function formatValue(value) {
   if (value === undefined) return '-';
   if (typeof value === 'string') return value;
-  return JSON.stringify(value);
+  return stringifyJson(value);
 }
 
 function escapeHtml(value) {

@@ -41,6 +41,46 @@ async function fillEnvironments(
 }
 
 describe('Home', () => {
+  it.each([
+    { action: 'Compare', suffix: '', prefix: '' },
+    { action: 'Fetch & Compare', suffix: ' API URL', prefix: '' },
+    { action: 'Import cURL & Compare', suffix: ' cURL', prefix: 'curl ' },
+  ])('preserves adjacent large IDs through $action', async ({ action, suffix, prefix }) => {
+    const user = userEvent.setup();
+    const dev = '{"id":9007199254740992}';
+    const qa = '{"id":9007199254740993}';
+    render(<Home />);
+
+    if (suffix) {
+      vi.stubGlobal('fetch', vi.fn()
+        .mockResolvedValueOnce(new Response(dev))
+        .mockResolvedValueOnce(new Response(qa)));
+      await user.click(screen.getByLabelText(`Dev${suffix}`));
+      await user.paste(`${prefix}https://dev.test`);
+      await user.click(screen.getByLabelText(`QA${suffix}`));
+      await user.paste(`${prefix}https://qa.test`);
+    } else {
+      await user.click(screen.getByLabelText('Dev'));
+      await user.paste(dev);
+      await user.click(screen.getByLabelText('QA'));
+      await user.paste(qa);
+      await user.click(screen.getByRole('button', { name: 'Format JSON' }));
+    }
+
+    await user.click(screen.getByRole('button', { name: action }));
+    const table = await screen.findByRole('table', { name: 'Differences' });
+    expect(within(table).getByText('CHANGED')).toBeInTheDocument();
+    expect(within(table).getByText('9007199254740992')).toBeInTheDocument();
+    expect(within(table).getByText('9007199254740993')).toBeInTheDocument();
+    expect(screen.getByLabelText('Dev')).toHaveValue('{\n  "id": 9007199254740992\n}');
+    expect(screen.getByLabelText('QA')).toHaveValue('{\n  "id": 9007199254740993\n}');
+
+    await user.click(screen.getByRole('button', { name: 'Copy Diff' }));
+    expect(await navigator.clipboard.readText()).toContain('"qaValue": 9007199254740993');
+    await user.click(screen.getByRole('button', { name: 'Tree' }));
+    expect(screen.getByLabelText('QA path id CHANGED')).toHaveTextContent('9007199254740993');
+  });
+
   it('shows the three environment inputs and developer footer', () => {
     render(<Home />);
 

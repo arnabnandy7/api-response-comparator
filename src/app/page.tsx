@@ -2,6 +2,7 @@
 
 import { useRef, useState, type ChangeEvent } from 'react';
 import { compareJson } from '@/src/lib/compare';
+import { parseResponseJson, stringifyJson } from '@/src/lib/json';
 import { parseCurlCommand, type CurlRequest } from '@/src/lib/curl';
 import {
   generateIgnoreSuggestions,
@@ -89,7 +90,7 @@ export default function Home() {
   };
 
   const handleCopyDiff = () => {
-    const textToCopy = JSON.stringify(diffs, null, 2);
+    const textToCopy = stringifyJson(diffs, 2);
     navigator.clipboard.writeText(textToCopy).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -110,7 +111,7 @@ export default function Home() {
   };
 
   const handleDownloadJson = () => {
-    const blob = new Blob([JSON.stringify(diffs, null, 2)], {
+    const blob = new Blob([stringifyJson(diffs, 2)], {
       type: 'application/json',
     });
     downloadBlob(blob, 'api-diff.json');
@@ -258,7 +259,7 @@ export default function Home() {
 
     if (devJson.trim()) {
       try {
-        const formattedDevJson = JSON.stringify(JSON.parse(devJson), null, 2);
+        const formattedDevJson = stringifyJson(parseResponseJson(devJson), 2);
         if (formattedDevJson !== devJson) {
           resetSourceDerivedState();
           setDevJson(formattedDevJson);
@@ -271,7 +272,7 @@ export default function Home() {
 
     if (qaJson.trim()) {
       try {
-        const formattedQaJson = JSON.stringify(JSON.parse(qaJson), null, 2);
+        const formattedQaJson = stringifyJson(parseResponseJson(qaJson), 2);
         if (formattedQaJson !== qaJson) {
           resetSourceDerivedState();
           setQaJson(formattedQaJson);
@@ -284,7 +285,7 @@ export default function Home() {
 
     if (prodJson.trim()) {
       try {
-        const formattedProdJson = JSON.stringify(JSON.parse(prodJson), null, 2);
+        const formattedProdJson = stringifyJson(parseResponseJson(prodJson), 2);
         if (formattedProdJson !== prodJson) {
           resetSourceDerivedState();
           setProdJson(formattedProdJson);
@@ -405,10 +406,31 @@ export default function Home() {
     const text = await fetchWithProxy(url);
 
     try {
-      return { ok: true, active: true, value: JSON.parse(text) };
+      return { ok: true, active: true, value: parseResponseJson(text) };
     } catch {
       throw new Error(`${environment} response is not valid JSON`);
     }
+  };
+
+  const applyFetchedResponses = (
+    parsedDev: OptionalJsonSuccess,
+    parsedQa: OptionalJsonSuccess,
+    parsedProd: OptionalJsonSuccess,
+  ) => {
+    setDevJson(parsedDev.active ? stringifyJson(parsedDev.value, 2) : '');
+    setQaJson(parsedQa.active ? stringifyJson(parsedQa.value, 2) : '');
+    setProdJson(parsedProd.active ? stringifyJson(parsedProd.value, 2) : '');
+    setComparedDevJson(parsedDev.active ? parsedDev.value : undefined);
+    setComparedQaJson(parsedQa.active ? parsedQa.value : undefined);
+    setComparedProdJson(parsedProd.active ? parsedProd.value : undefined);
+    resetIgnoreRules();
+    setDiffs(
+      compareJson(parsedDev.value, parsedQa.value, parsedProd.value, [], {
+        dev: parsedDev.active,
+        qa: parsedQa.active,
+        prod: parsedProd.active,
+      }),
+    );
   };
 
   const handleFetchAndCompare = async () => {
@@ -428,20 +450,7 @@ export default function Home() {
       ]);
       if (generation !== requestGeneration.current) return;
 
-      setDevJson(parsedDev.active ? JSON.stringify(parsedDev.value, null, 2) : '');
-      setQaJson(parsedQa.active ? JSON.stringify(parsedQa.value, null, 2) : '');
-      setProdJson(parsedProd.active ? JSON.stringify(parsedProd.value, null, 2) : '');
-      setComparedDevJson(parsedDev.active ? parsedDev.value : undefined);
-      setComparedQaJson(parsedQa.active ? parsedQa.value : undefined);
-      setComparedProdJson(parsedProd.active ? parsedProd.value : undefined);
-      resetIgnoreRules();
-      setDiffs(
-        compareJson(parsedDev.value, parsedQa.value, parsedProd.value, [], {
-          dev: parsedDev.active,
-          qa: parsedQa.active,
-          prod: parsedProd.active,
-        }),
-      );
+      applyFetchedResponses(parsedDev, parsedQa, parsedProd);
       showToast('Fetched and compared responses');
     } catch (err: unknown) {
       if (generation !== requestGeneration.current) return;
@@ -494,7 +503,7 @@ export default function Home() {
 
     const text = await fetchCurlWithProxy(curlRequest);
     try {
-      return { ok: true, active: true, value: JSON.parse(text) };
+      return { ok: true, active: true, value: parseResponseJson(text) };
     } catch {
       throw new Error(`${environment} cURL response is not valid JSON`);
     }
@@ -517,20 +526,7 @@ export default function Home() {
       ]);
       if (generation !== requestGeneration.current) return;
 
-      setDevJson(parsedDev.active ? JSON.stringify(parsedDev.value, null, 2) : '');
-      setQaJson(parsedQa.active ? JSON.stringify(parsedQa.value, null, 2) : '');
-      setProdJson(parsedProd.active ? JSON.stringify(parsedProd.value, null, 2) : '');
-      setComparedDevJson(parsedDev.active ? parsedDev.value : undefined);
-      setComparedQaJson(parsedQa.active ? parsedQa.value : undefined);
-      setComparedProdJson(parsedProd.active ? parsedProd.value : undefined);
-      resetIgnoreRules();
-      setDiffs(
-        compareJson(parsedDev.value, parsedQa.value, parsedProd.value, [], {
-          dev: parsedDev.active,
-          qa: parsedQa.active,
-          prod: parsedProd.active,
-        }),
-      );
+      applyFetchedResponses(parsedDev, parsedQa, parsedProd);
       showToast('Imported cURL requests and compared responses');
     } catch (curlError: unknown) {
       if (generation !== requestGeneration.current) return;
@@ -1605,7 +1601,7 @@ function formatValue(value: unknown): string {
   }
 
   if (value === null || typeof value === 'object') {
-    return JSON.stringify(value, null, 2);
+    return stringifyJson(value, 2);
   }
 
   return String(value);
@@ -1617,7 +1613,7 @@ function parseJson(input: string):
   try {
     return {
       ok: true,
-      value: JSON.parse(input),
+      value: parseResponseJson(input),
     };
   } catch {
     return { ok: false };
